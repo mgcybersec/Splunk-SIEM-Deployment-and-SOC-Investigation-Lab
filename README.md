@@ -8,7 +8,7 @@ Built a Splunk SIEM home lab using Splunk Enterprise, Universal Forwarder, and a
 | **Lab source host** | Windows VM (`MS11`) running Splunk Universal Forwarder |
 | **Splunk receiver** | Separate laptop running Splunk Enterprise |
 | **Working receiver** | `192.168.1.94:9997` (TCP) |
-| **BOTS v3 fix** | `index=botsv3 earliest=0` (dataset is historical — default time range hides it) |
+| **BOTS v3 fix** | `index=botsv3 earliest=0` (the dataset is historical, so the default time range hides it) |
 | **Main lesson** | Forwarder setup, dataset ingestion, and VM monitoring are three *separate* concepts that fail independently |
 
 ---
@@ -20,7 +20,7 @@ Built a Splunk SIEM home lab using Splunk Enterprise, Universal Forwarder, and a
 - [3. Windows Firewall Configuration](#3-windows-firewall-configuration)
 - [4. Network Troubleshooting: Ping vs. Port](#4-network-troubleshooting-ping-vs-port)
 - [5. Universal Forwarder Configuration](#5-universal-forwarder-configuration)
-- [6. Faulty Forwarding Address — Root Cause & Fix](#6-faulty-forwarding-address--root-cause--fix)
+- [6. Faulty Forwarding Address: Root Cause and Fix](#6-faulty-forwarding-address-root-cause-and-fix)
 - [7. Test Folder Monitoring & Verification](#7-test-folder-monitoring--verification)
 - [8. Searching Received Data](#8-searching-received-data)
 - [9. BOTS v3 Dataset Troubleshooting](#9-bots-v3-dataset-troubleshooting)
@@ -37,19 +37,19 @@ Configure a Windows VM (`MS11`, VirtualBox) running **Splunk Universal Forwarder
 
 | Component | Role |
 |---|---|
-| VM / `MS11` | Splunk Universal Forwarder — sends selected logs/monitored files to Splunk Enterprise |
+| VM / `MS11` | Splunk Universal Forwarder that sends selected logs and monitored files to Splunk Enterprise |
 | Splunk Enterprise laptop | Receives forwarded data on TCP `9997`, hosts Splunk Web on TCP `8000` |
-| BOTS v3 | Preloaded historical dataset installed **locally** on the Enterprise laptop — not collected from the VM |
+| BOTS v3 | Preloaded historical SOC investigation dataset installed **locally** on the Enterprise laptop, not collected from the VM |
 
 ## 2. Topology & Traffic Direction
 
-Data flows one direction only — outbound from the VM to the receiver:
+Data flows in one direction, outbound from the VM to the receiver:
 
 ```
 MS11 VM (Universal Forwarder)
     │  outbound TCP 9997
     ▼
-Splunk Enterprise laptop — receiver 192.168.1.94:9997
+Splunk Enterprise laptop (receiver: 192.168.1.94:9997)
     │
     ▼
 Splunk Web search results
@@ -59,14 +59,14 @@ Splunk Web search results
 
 ## 3. Windows Firewall Configuration
 
-A host can respond to `ping` while still blocking a specific TCP port — or block ICMP entirely while forwarding still works fine. Ping and port-level connectivity are unrelated.
+A host can respond to `ping` while still blocking a specific TCP port. It can also block ICMP entirely while forwarding continues to work. Ping and port-level connectivity are separate checks.
 
 | Machine | Rule needed |
 |---|---|
 | Splunk Enterprise laptop | Allow **inbound** TCP `9997` (receives forwarded logs) |
 | MS11 VM | Allow **outbound** TCP `9997` (sends logs) |
-| *(optional)* | TCP `8000` — Splunk Web UI |
-| *(optional)* | TCP `8089` — Splunk management/API port |
+| *(optional)* | TCP `8000` for the Splunk Web UI |
+| *(optional)* | TCP `8089` for the Splunk management/API port |
 | *(optional)* | Allow ICMP Echo Request if ping replies are expected |
 
 Firewall rule for the receiver:
@@ -77,7 +77,7 @@ New-NetFirewallRule -DisplayName "Splunk TCP 9997" -Direction Inbound -Protocol 
 
 ## 4. Network Troubleshooting: Ping vs. Port
 
-The VM could ping the receiver, but not vice versa — which initially looked like a connectivity failure. It wasn't: **ping (ICMP) and Splunk forwarding (TCP/9997) are independent checks.**
+The VM could ping the receiver, but the receiver could not ping the VM. This initially looked like a connectivity failure. However, **ping (ICMP) and Splunk forwarding (TCP/9997) are independent checks.**
 
 **Test TCP connectivity directly** (from the VM):
 
@@ -95,7 +95,7 @@ Expected: `0.0.0.0:9997 LISTENING`
 
 ## 5. Universal Forwarder Configuration
 
-**Verify install path** — initial config attempts failed with path errors:
+**Verify the installation path:** Initial configuration attempts failed because of path errors.
 
 ```powershell
 Test-Path "C:\Program Files\SplunkUniversalForwarder\bin"
@@ -103,17 +103,17 @@ Test-Path "C:\Program Files\Splunk\bin"
 Get-ChildItem "C:\Program Files" -Directory | Where-Object {$_.Name -like "*Splunk*"}
 ```
 
-**CLI login failures** — the `-auth` flag needs the *local forwarder's* credentials, not the Splunk Enterprise Web login:
+**CLI login failures:** The `-auth` flag requires the *local forwarder's* credentials, not the Splunk Enterprise Web login.
 
 ```powershell
 .\splunk.exe add forward-server 192.168.1.94:9997
-# — or, non-interactively —
+# Alternative non-interactive command
 .\splunk.exe add forward-server 192.168.1.94:9997 -auth admin:ActualPassword
 ```
 
-## 6. Faulty Forwarding Address — Root Cause & Fix
+## 6. Faulty Forwarding Address: Root Cause and Fix
 
-The forwarder had **two configured destinations** — one correct and active, one stale and inactive:
+The forwarder had **two configured destinations**: one correct and active, and one stale and inactive.
 
 ```
 Active forwards:              192.168.1.94:9997   ✅ correct receiver
@@ -155,7 +155,7 @@ index=* hello-from-ms11-vm
 
 ### ⚠️ The forwarder does not monitor the entire PC
 
-Installing the Universal Forwarder only makes a host **capable** of forwarding — it doesn't watch anything by default.
+Installing the Universal Forwarder only makes a host **capable** of forwarding. It does not monitor anything by default.
 
 ```
 Forwarder installed    = capable of sending logs
@@ -170,7 +170,7 @@ Inputs configured      = knows WHAT logs to collect
 
 ## 8. Searching Received Data
 
-Splunk Search shows data **already received** — it can't reveal configured monitors that haven't produced events yet. Use the forwarder CLI for config, Search for actual events.
+Splunk Search shows data that has **already been received**. It cannot reveal configured monitors that have not produced events yet. Use the forwarder CLI to review configuration and Splunk Search to examine actual events.
 
 | Field | Meaning |
 |---|---|
@@ -215,7 +215,7 @@ BOTS v3 appeared under Apps in Splunk Web, but searches initially returned **0 e
 | Item | Details |
 |---|---|
 | Location | Installed locally on the **Enterprise laptop**, not the VM |
-| Purpose | Historical SOC investigation dataset — not live VM data |
+| Purpose | Historical dataset for simulated SOC investigations, not live VM data |
 | Symptom | `index=botsv3` returned nothing with the time picker on "Last 24 hours" |
 | Fix | `index=botsv3 earliest=0`, or set the time picker to **All time** |
 
@@ -230,7 +230,7 @@ BOTS v3 events are old. Splunk filters by `_time`, so a "Last 24 hours" window s
 
 ### 9.2 Searching ≠ Monitoring
 
-Searching BOTS v3 doesn't trigger new data collection — the dataset was already fully loaded at install time. `earliest=0` just widens the *view* into data that already exists.
+Searching BOTS v3 does not trigger new data collection. The dataset was already loaded during installation. `earliest=0` simply expands the time range so Splunk can display the existing events.
 
 ### 9.3 Exploration Searches
 
@@ -296,10 +296,10 @@ index=botsv3 earliest=0 download OR downloaded OR wget OR curl
 | **`host`** | System that generated/sent the event, e.g. `host=MS11` |
 | **`sourcetype`** | Splunk's classification of the log data format |
 | **`_time`** | Event timestamp used by the time picker and time-based searches |
-| **`earliest=0`** | Search modifier — search from the earliest available event |
+| **`earliest=0`** | Search modifier that searches from the earliest available event |
 | **`outputs.conf`** | Forwarder config file defining where data is sent |
 | **`inputs.conf`** | Config file defining what data is collected/monitored |
-| **BOTS v3** | "Boss of the SOC v3" — historical SOC investigation dataset installed locally in Splunk Enterprise |
+| **BOTS v3** | "Boss of the SOC version 3," a historical dataset used to practice SOC investigations in Splunk Enterprise |
 
 ## 13. Quick Command Reference
 
